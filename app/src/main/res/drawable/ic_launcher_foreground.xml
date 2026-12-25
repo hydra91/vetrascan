@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Frosted Glass Document Sheet -->
+    <path
+        android:pathData="M37,29 L60,29 L71,40 L71,79 A3,3 0 0,1 68,82 L40,82 A3,3 0 0,1 37,79 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="37"
+                android:startY="29"
+                android:endX="71"
+                android:endY="82">
+                <item android:color="#42FFFFFF" android:offset="0.0" />
+                <item android:color="#1AFFFFFF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Document Rim Outline -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#AAFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M37,29 L60,29 L71,40 L71,79 A3,3 0 0,1 68,82 L40,82 A3,3 0 0,1 37,79 Z" />
+
+    <!-- Folded Corner Triangle -->
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M60,29 L60,40 L71,40 Z" />
+
+    <!-- Abstract Text Lines inside Document -->
+    <path
+        android:strokeColor="#B8E2F4FF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M44,44 L55,44 M44,50 L64,50 M44,65 L64,65 M44,71 L58,71" />
+
+    <!-- Scanner Corner Brackets -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M29,39 L29,29 L39,29 M69,29 L79,29 L79,39 M79,69 L79,79 L69,79 M39,79 L29,79 L29,69" />
+
+    <!-- Laser Glow Halo -->
+    <path
+        android:pathData="M24,54 L84,54 L84,61 L24,61 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54"
+                android:startY="54"
+                android:endX="54"
+                android:endY="61">
+                <item android:color="#6600F0FF" android:offset="0.0" />
+                <item android:color="#0000F0FF" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Bright Neon Scan Beam -->
+    <path
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:pathData="M25,55 L83,55">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="25"
+                android:startY="55"
+                android:endX="83"
+                android:endY="55">
+                <item android:color="#00F0FF" android:offset="0.0" />
+                <item android:color="#FFFFFF" android:offset="0.5" />
+                <item android:color="#FF2A85" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

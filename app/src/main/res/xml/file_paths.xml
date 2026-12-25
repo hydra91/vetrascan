@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="scans" path="scans/" />
+    <cache-path name="jpg_exports" path="jpg_exports/" />
+    <cache-path name="external_pdfs" path="external_pdfs/" />
+    <cache-path name="pro_scan_shots" path="pro_scan_shots/" />
+    <cache-path name="apk_updates" path="apk_updates/" />
+</paths>

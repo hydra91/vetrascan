@@ -1,0 +1,15 @@
+=== VETRASCAN - PROYEK ANDROID STUDIO SIAP PAKAI ===
+
+Cara buka & jalankan (tanpa copy-paste manual):
+1. Ekstrak folder 'VetraScan' ini ke lokasi proyek kamu (misal: F:\BUILD APP\VetraScan).
+2. Buka Android Studio -> pilih 'Open' -> pilih folder 'VetraScan'.
+3. Tunggu Gradle Sync selesai otomatis (pastikan koneksi internet aktif saat pertama kali sync).
+4. Sambungkan HP Android (USB Debugging aktif) lalu klik tombol Run (ikon Play hijau).
+
+Fitur yang sudah langsung aktif di paket ini:
+- 4 Tema Instan: Liquid Glass (Blur GPU ala iOS), Pure AMOLED, Cyber Neon, Tactile Light.
+- Custom Wallpaper dari galeri HP untuk mempercantik efek kaca.
+- Scanner Dokumen Asli (Google ML Kit): Auto-crop, hapus bayangan/jari, filter B&W/Magic Color, import galeri, multi-halaman ke PDF.
+- Mode Scan KTP (otomatis dibatasi 2 halaman depan-belakang).
+- Pembaca PDF internal (PdfRenderer) super ringan.
+- Pencarian dokumen, Ubah Nama, Hapus, dan Bagikan PDF langsung ke WhatsApp/Drive.
