@@ -1,7 +1,17 @@
 package com.vetrascan.app.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,8 +22,10 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,6 +42,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.graphics.ImageBitmap
@@ -37,12 +53,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.vetrascan.app.components.FloatingGlassBar
 import com.vetrascan.app.components.VetraCard
 import com.vetrascan.app.components.VetraMeshBackground
@@ -53,6 +75,7 @@ import com.vetrascan.app.data.ScannedDoc
 import com.vetrascan.app.theme.LocalVetraColors
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -120,6 +143,90 @@ fun PdfViewerScreen(
     // State Live OCR langsung di atas halaman PDF
     var showOcrTextLabels by remember { mutableStateOf(false) }
     var selectedLineIds by remember(doc.file.absolutePath, ocrDocResult) { mutableStateOf<Set<String>>(emptySet()) }
+
+    // Mode Full Screen otomatis saat scroll, munculkan menu kembali saat layar ditekan setelah berhenti scroll
+    val listState = remember(doc.file.absolutePath) { LazyListState() }
+    var isFullScreen by remember(doc.file.absolutePath) { mutableStateOf(false) }
+    var accumulatedScrollPx by remember(doc.file.absolutePath) { mutableFloatStateOf(0f) }
+    var wasScrollingAtTouchDown by remember(doc.file.absolutePath) { mutableStateOf(false) }
+    val latestOcrResult by rememberUpdatedState(ocrDocResult)
+
+    val density = LocalDensity.current
+    val scrollHideThresholdPx = remember(density) { with(density) { 12.dp.toPx() } }
+
+    val nestedScrollConnection = remember(doc.file.absolutePath, scrollHideThresholdPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && !isFullScreen && !isLoading && !needsPassword) {
+                    val deltaY = abs(available.y)
+                    if (deltaY > 0.5f) {
+                        accumulatedScrollPx += deltaY
+                        if (accumulatedScrollPx >= scrollHideThresholdPx) {
+                            isFullScreen = true
+                            accumulatedScrollPx = 0f
+                        }
+                    }
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (!listState.isScrollInProgress) {
+            accumulatedScrollPx = 0f
+        }
+    }
+
+    LaunchedEffect(ocrDocResult) {
+        if (ocrDocResult != null) {
+            isFullScreen = false
+        }
+    }
+
+    LaunchedEffect(selectedLineIds.size) {
+        if (selectedLineIds.isNotEmpty()) {
+            isFullScreen = false
+        }
+    }
+
+    // Jaga padding bar tetap stabil saat status bar & navigation bar disembunyikan/dimunculkan
+    val orientation = LocalConfiguration.current.orientation
+    val currentStatusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val currentNavBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    var stableStatusBarTop by remember(orientation) { mutableStateOf(currentStatusBarTop) }
+    var stableNavBarBottom by remember(orientation) { mutableStateOf(currentNavBarBottom) }
+    if (currentStatusBarTop > 0.dp) {
+        stableStatusBarTop = currentStatusBarTop
+    }
+    if (currentNavBarBottom > 0.dp) {
+        stableNavBarBottom = currentNavBarBottom
+    }
+    val topBarInset = if (currentStatusBarTop > 0.dp) currentStatusBarTop else stableStatusBarTop
+    val bottomBarInset = if (currentNavBarBottom > 0.dp) currentNavBarBottom else stableNavBarBottom
+
+    val view = LocalView.current
+    val shouldHideSystemBars = isFullScreen && !isLoading && !needsPassword
+
+    LaunchedEffect(shouldHideSystemBars) {
+        val window = view.context.findActivity()?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (shouldHideSystemBars) {
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    DisposableEffect(view) {
+        onDispose {
+            val window = view.context.findActivity()?.window ?: return@onDispose
+            WindowCompat.getInsetsController(window, view)
+                .show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
 
     val selectedText = remember(ocrDocResult, selectedLineIds) {
         if (ocrDocResult == null || selectedLineIds.isEmpty()) ""
@@ -236,9 +343,29 @@ fun PdfViewerScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .clipToBounds()
+                        .nestedScroll(nestedScrollConnection)
                         .onSizeChanged { viewportSize = it }
-                        .pointerInput(Unit) {
+                        .pointerInput(doc.file.absolutePath) {
+                            awaitEachGesture {
+                                awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
+                                wasScrollingAtTouchDown = listState.isScrollInProgress
+                            }
+                        }
+                        .pointerInput(doc.file.absolutePath) {
                             detectTapGestures(
+                                onTap = {
+                                    if (!wasScrollingAtTouchDown && !listState.isScrollInProgress) {
+                                        if (isFullScreen) {
+                                            isFullScreen = false
+                                            accumulatedScrollPx = 0f
+                                        } else if (latestOcrResult == null) {
+                                            isFullScreen = true
+                                        }
+                                    }
+                                },
                                 onDoubleTap = { tapPos ->
                                     if (zoomScale > 1.05f) {
                                         zoomScale = 1f
@@ -257,13 +384,17 @@ fun PdfViewerScreen(
                                 }
                             )
                         }
-                        .pointerInput(Unit) {
+                        .pointerInput(doc.file.absolutePath) {
+                            val slop = viewConfiguration.touchSlop
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false)
+                                var panAccumulated = Offset.Zero
+                                var isPanning = false
                                 do {
                                     val event = awaitPointerEvent()
                                     val pressedCount = event.changes.count { it.pressed }
                                     if (pressedCount >= 2) {
+                                        isPanning = false
                                         val zoomChange = event.calculateZoom()
                                         val panChange = event.calculatePan()
                                         val newScale = (zoomScale * zoomChange).coerceIn(1f, 4f)
@@ -275,9 +406,26 @@ fun PdfViewerScreen(
                                     } else if (pressedCount == 1 && zoomScale > 1.02f) {
                                         val panChange = event.calculatePan()
                                         if (panChange != Offset.Zero) {
-                                            panOffset = clampPan(panOffset + panChange, zoomScale)
-                                            event.changes.forEach { change ->
-                                                if (change.positionChanged()) change.consume()
+                                            if (!isPanning) {
+                                                panAccumulated += panChange
+                                                if (panAccumulated.getDistance() > slop) {
+                                                    isPanning = true
+                                                    if (!isFullScreen) {
+                                                        isFullScreen = true
+                                                    }
+                                                    panOffset = clampPan(panOffset + panAccumulated, zoomScale)
+                                                    event.changes.forEach { change ->
+                                                        if (change.positionChanged()) change.consume()
+                                                    }
+                                                }
+                                            } else {
+                                                if (!isFullScreen) {
+                                                    isFullScreen = true
+                                                }
+                                                panOffset = clampPan(panOffset + panChange, zoomScale)
+                                                event.changes.forEach { change ->
+                                                    if (change.positionChanged()) change.consume()
+                                                }
                                             }
                                         }
                                     }
@@ -286,6 +434,7 @@ fun PdfViewerScreen(
                         }
                 ) {
                 LazyColumn(
+                    state = listState,
                     userScrollEnabled = zoomScale <= 1.02f,
                     modifier = Modifier
                         .fillMaxSize()
@@ -402,19 +551,35 @@ fun PdfViewerScreen(
             }
         }
 
-        // Top Bar Kaca + Panel Kontrol Live OCR
-        Column(
+        // Top Bar Kaca + Panel Kontrol Live OCR (tersembunyi otomatis saat full screen)
+        AnimatedVisibility(
+            visible = !isFullScreen || isLoading || needsPassword,
+            enter = slideInVertically(
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+            ) { -it } + fadeIn(animationSpec = tween(durationMillis = 220)),
+            exit = slideOutVertically(
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            ) { -it } + fadeOut(animationSpec = tween(durationMillis = 180)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .fillMaxWidth()
         ) {
-            FloatingGlassBar(
-                hazeState = hazeState,
-                modifier = Modifier.fillMaxWidth()
+            Column(
+                modifier = Modifier
+                    .padding(top = topBarInset)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                FloatingGlassBar(
+                    hazeState = hazeState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -500,7 +665,12 @@ fun PdfViewerScreen(
                 FloatingGlassBar(
                     hazeState = hazeState,
                     shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
                 ) {
                     Column(
                         modifier = Modifier
@@ -610,13 +780,24 @@ fun PdfViewerScreen(
                 }
             }
         }
+        }
 
-        // Bottom Area: Live Preview Teks Terpilih + Floating Toolkit Bar
-        if (!needsPassword && !isLoading) {
+        // Bottom Area: Live Preview Teks Terpilih + Floating Toolkit Bar (tersembunyi otomatis saat full screen)
+        AnimatedVisibility(
+            visible = !isFullScreen && !needsPassword && !isLoading,
+            enter = slideInVertically(
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+            ) { it } + fadeIn(animationSpec = tween(durationMillis = 220)),
+            exit = slideOutVertically(
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            ) { it } + fadeOut(animationSpec = tween(durationMillis = 180)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+        ) {
             Column(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
+                    .padding(bottom = bottomBarInset)
                     .padding(horizontal = 14.dp, vertical = 14.dp)
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -628,7 +809,11 @@ fun PdfViewerScreen(
                 ) {
                     FloatingGlassBar(
                         hazeState = hazeState,
-                        shape = RoundedCornerShape(20.dp)
+                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
@@ -680,7 +865,12 @@ fun PdfViewerScreen(
                     FloatingGlassBar(
                         hazeState = hazeState,
                         shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {}
                     ) {
                         Row(
                             modifier = Modifier
@@ -713,7 +903,12 @@ fun PdfViewerScreen(
                 FloatingGlassBar(
                     hazeState = hazeState,
                     shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
                 ) {
                     Row(
                         modifier = Modifier
@@ -853,3 +1048,10 @@ private fun ViewerToolButton(
         )
     }
 }
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
